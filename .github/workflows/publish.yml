@@ -1,0 +1,74 @@
+# Publishes ffbridge to PyPI (Trusted Publishing, no tokens).
+#
+# Trigger: push a tag like v26.12.7 to GitHub
+#   VS Code: Ctrl+Shift+P → Git: Create Tag → v26.12.7 → Git: Push Tags
+#
+# Builds:
+#   - windows: wheel py3-none-win_amd64 with the native ffmpeg.exe/ffb.exe shim
+#     (MSVC is available on windows-latest);
+#   - portable: sdist + wheel py3-none-any (python commands) for other systems.
+# pip picks the matching wheel by itself.
+#
+# ver. 26.12.6
+
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: version must match tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $ver = (Select-String -Path src/ffbridge/__init__.py -Pattern '__version__\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $ver) { Write-Error "tag v$tag does not match __version__ = $ver"; exit 1 }
+      - run: python -m pip install build
+      - run: python -m build --wheel
+      - name: wheel must be native
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/*-win_amd64.whl)) { Write-Error "native shim was not built"; exit 1 }
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/
+
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-portable
+          path: dist/
+
+  publish:
+    needs: [windows, portable]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

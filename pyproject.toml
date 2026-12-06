@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ffbridge"
+dynamic = ["version", "scripts"]
+description = "A simple bridge between ffmpeg and Python: call ffmpeg from Python exactly as from the console, with a rich progress bar."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [
+    { name = "chirick" }
+]
+keywords = ["ffmpeg", "ffprobe", "progress", "progress-bar", "rich", "cli", "video", "audio"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: English",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
+    "Topic :: Multimedia :: Video :: Conversion",
+]
+dependencies = [
+    "rich"
+]
+
+[project.urls]
+Homepage = "https://github.com/chirick86/ffbridge"
+Source = "https://github.com/chirick86/ffbridge"
+Issues = "https://github.com/chirick86/ffbridge/issues"
+
+# [project.scripts] are set in hatch_build.py (CustomMetadataHook):
+#   ffbridge - always python (initialization / check);
+#   ffmpeg, ffb - the native shim from native/ (Windows x64, MSVC) inside the wheel,
+#   or, when it cannot be built, python launchers ffbridge._cli:ffmpeg_main.
+[tool.hatch.metadata.hooks.custom]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+
+[tool.hatch.version]
+path = "src/ffbridge/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ffbridge"]
+
+# Into the site-packages root: the autoload module and the .pth that runs it
+# at python startup (makes ffmpeg available without import).
+[tool.hatch.build.targets.wheel.force-include]
+"src/_ffbridge_autoload.py" = "_ffbridge_autoload.py"
+"src/ffbridge_autoload.pth" = "ffbridge_autoload.pth"
+
+[tool.hatch.build.targets.sdist]
+exclude = [".claude", ".github", ".vscode", "native/build", "dist"]

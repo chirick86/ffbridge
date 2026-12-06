@@ -1,0 +1,20 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# build output (python -m build, native\build.cmd)
+dist/
+build/
+native/build/
+
+# local Claude Code notes and settings: not for publishing
+.claude/
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
