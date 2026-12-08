@@ -7,7 +7,7 @@ Lets you call ffmpeg from python exactly as from the console:
 
     ffmpeg(f'-i {input_file} -c:v h264_nvenc -c:a aac -b:v 5M {output_file}')
 
-ver. 26.12.6
+ver. 26.12.8
 """
 
 from __future__ import annotations
@@ -413,6 +413,7 @@ def require_ffmpeg(rediscover: bool = False) -> Path:
                 f"could not download ffmpeg ({e}). " + _download.manual_install_hint()
             ) from e
         _locate.remember_ffmpeg(exe)
+    _locate.ensure_settings()
     sys.stderr.write(f"ffbridge: ffmpeg: {exe} (saved to {_locate.config_path()})\n")
 
     if not cfg.get("setup_done"):
@@ -459,6 +460,7 @@ def ffmpeg(
     show_progress: bool = True,
     rich: bool = True,
     inprint: bool = False,
+    default_flags: bool = True,
 ) -> FFmpegResult:
     """
     Calls ffmpeg with arguments in exactly the form they are typed in a console.
@@ -487,6 +489,9 @@ def ffmpeg(
         before running it (as it would be typed in a console), followed by an
         empty line. Handy for debugging and for seeing in scripts what exactly
         is being called.
+    :param default_flags: put the default flags from the settings (initially
+        "-stats -loglevel error", see `ffbridge -flags`) before the arguments.
+        Arguments given in the command override them (e.g. -loglevel info).
     :raises FFmpegError: if ffmpeg exited with a non-zero code.
     :raises FFmpegNotFoundError: if ffmpeg was not found and could not be downloaded.
     """
@@ -513,12 +518,16 @@ def ffmpeg(
     else:
         args = [os.fspath(a) for a in command]
 
+    # Input/output are looked up in the user's arguments only: the default
+    # flags end with a value ("error") that would look like an output file.
+    flags = _locate.default_flag_args() if default_flags and args else []
+
     if inprint:
-        print(_format_command(["ffmpeg", *args]))
+        print(_format_command(["ffmpeg", *flags, *args]))
         print()
 
     exe = require_ffmpeg()
-    full_cmd = [str(exe), *args]
+    full_cmd = [str(exe), *flags, *args]
     env = _child_env()
 
     input_file = _find_input_file(args)

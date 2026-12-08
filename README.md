@@ -58,7 +58,8 @@ In scripts it works the same, or explicitly:
 `from ffbridge import ffmpeg, FFmpegError`.
 
 Parameters: `show_progress=True`, `rich=True` (False: ffmpeg's usual status
-line), `inprint=False` (True: print the command before running it). On
+line), `inprint=False` (True: print the command before running it),
+`default_flags=True` (False: do not add the default flags, see below). On
 failure `FFmpegError` is raised with the last lines of ffmpeg output.
 
 ## In the terminal (cmd / PowerShell)
@@ -72,11 +73,44 @@ failure `FFmpegError` is raised with the last lines of ffmpeg output.
   again.
 
 If the output is captured by another program (yt-dlp, a pipe, a script), the
-wrapper behaves exactly like plain ffmpeg, without a progress bar.
+wrapper behaves like plain ffmpeg, without a progress bar (the default flags
+are still added).
+
+## Settings: default flags and mode
+
+Every ffbridge call (`ffb`, `ffmpeg`, `ffmpeg()` from Python) puts the default
+flags before your arguments. Initially they are `-stats -loglevel error`, so
+
+```
+ffb -i input.mp4 output.mkv
+```
+
+runs `ffmpeg -stats -loglevel error -i input.mp4 output.mkv`: only errors and
+the progress. Flags given in the command win (they come later), e.g.
+`ffb -loglevel info -i ...`. A call without arguments gets no flags.
+
+The settings are changed only with the `ffbridge` command:
+
+```
+ffbridge                                 # show ffmpeg path, flags, mode
+ffbridge -flags -stats -loglevel error   # set the default flags
+ffbridge -flags                          # show them
+ffbridge -flags ""                       # no default flags
+ffbridge -mode 0                         # ffb and ffmpeg go through ffbridge (default)
+ffbridge -mode 1                         # only ffb; ffmpeg runs the real ffmpeg as is
+```
+
+`ffb` and `ffmpeg` never treat `-flags`/`-mode` as settings: all arguments go
+to ffmpeg as is (`ffb -flags +bitexact ...` runs
+`ffmpeg -stats -loglevel error -flags +bitexact ...`). In mode 1 the `ffmpeg`
+command adds neither flags nor a progress bar.
+
+The settings are stored in `config.json` (`default_flags`, `mode`) and are
+written there with the default values on the first initialization.
 
 ## Where ffmpeg comes from: fully automatic
 
-There are no setup commands. On the first call (`ffmpeg`, `ffb`, `ffmpeg()`
+No setup is needed. On the first call (`ffmpeg`, `ffb`, `ffmpeg()`
 from Python or just `ffbridge`) ffbridge:
 
 1. looks for ffmpeg in PATH (its own wrapper commands are skipped);

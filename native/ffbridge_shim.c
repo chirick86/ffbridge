@@ -16,9 +16,17 @@
  * Output not to a console (pipe, yt-dlp, file) - the shim does not interfere:
  * ffmpeg gets the same stdin/stdout/stderr and behaves as without the shim.
  *
+ * Settings from config.json (written by `ffbridge -flags` / `ffbridge -mode`):
+ *   "default_flags" - string put before the caller's arguments (no key:
+ *                     DEFAULT_FLAGS); not added when there are no arguments;
+ *   "mode"          - 0: both ffb.exe and ffmpeg.exe work as ffbridge;
+ *                     1: only ffb.exe; ffmpeg.exe starts the real ffmpeg with
+ *                     the arguments as is (no flags, no bar).
+ * The shim itself never interprets -flags / -mode: they go to ffmpeg.
+ *
  * Build: native\build.cmd (MSVC).
  *
- * ver. 26.12.6
+ * ver. 26.12.8
  */
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE
@@ -40,7 +48,9 @@
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 
-#define FFB_VERSION "26.12.6"
+#define FFB_VERSION "26.12.8"
+#define DEFAULT_FLAGS L"-stats -loglevel error"
+#define MODE_FFB_ONLY 1
 /* Marker for the python part: _locate._is_ffbridge_launcher recognises the
  * shim by it (and does not mistake it for the real ffmpeg). */
 static const char FFB_MARKER[] = "ffbridge-native-shim " FFB_VERSION "\n";
@@ -226,9 +236,7 @@ static unsigned hex4(const char *p)
     return v;
 }
 
-/* Value of the string key "ffmpeg_path" from config.json (a JSON string
- * with escapes). A full JSON parser is not needed here. */
-static wchar_t *config_ffmpeg(void)
+static char *read_config(void)
 {
     wchar_t base[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
@@ -239,56 +247,96 @@ static wchar_t *config_ffmpeg(void)
     wb_puts(&path, L"\\ffbridge\\config.json");
     char *data = read_file(path.p);
     free(path.p);
-    if (!data)
-        return NULL;
+    return data;
+}
 
-    wchar_t *res = NULL;
-    const char *k = strstr(data, "\"ffmpeg_path\"");
-    if (k) {
-        const char *p = k + 13;
-        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
-        if (*p == ':') {
-            p++;
-            while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
-            if (*p == '"') {
+/* Position right after `"key" :` in config.json, or NULL.
+ * A full JSON parser is not needed here: the config is flat and written by ffbridge. */
+static const char *json_value(const char *data, const char *key)
+{
+    char pat[64];
+    if (!data || strlen(key) + 3 > sizeof pat)
+        return NULL;
+    sprintf_s(pat, sizeof pat, "\"%s\"", key);
+    const char *k = strstr(data, pat);
+    if (!k)
+        return NULL;
+    const char *p = k + strlen(pat);
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    if (*p != ':')
+        return NULL;
+    p++;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    return p;
+}
+
+/* Integer value of a key; dflt when the key is missing or not a number. */
+static int json_int(const char *data, const char *key, int dflt)
+{
+    const char *p = json_value(data, key);
+    if (!p || !((*p >= '0' && *p <= '9') || *p == '-'))
+        return dflt;
+    return atoi(p);
+}
+
+/* String value of a key (JSON escapes decoded). TRUE if the key holds a
+ * string, even an empty one; *out is then a malloc'ed wide string. */
+static BOOL json_string(const char *data, const char *key, wchar_t **out)
+{
+    BOOL found = FALSE;
+    *out = NULL;
+    const char *p = json_value(data, key);
+    if (p && *p == '"') {
+        p++;
+        char *buf = (char *)malloc(strlen(p) * 2 + 4);
+        size_t o = 0;
+        while (*p && *p != '"') {
+            if (*p == '\\' && p[1]) {
                 p++;
-                char *out = (char *)malloc(strlen(p) * 2 + 4);
-                size_t o = 0;
-                while (*p && *p != '"') {
-                    if (*p == '\\' && p[1]) {
-                        p++;
-                        switch (*p) {
-                        case 'n': out[o++] = '\n'; break;
-                        case 't': out[o++] = '\t'; break;
-                        case 'r': out[o++] = '\r'; break;
-                        case 'b': out[o++] = '\b'; break;
-                        case 'f': out[o++] = '\f'; break;
-                        case 'u': {
-                            unsigned cp = hex4(p + 1);
-                            if (cp == 0xFFFFFFFF) break;
-                            p += 4;
-                            if (cp >= 0xD800 && cp <= 0xDBFF && p[1] == '\\' && p[2] == 'u') {
-                                unsigned lo = hex4(p + 3);
-                                if (lo >= 0xDC00 && lo <= 0xDFFF) {
-                                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-                                    p += 6;
-                                }
-                            }
-                            utf8_append_cp(out, &o, cp);
-                            break;
+                switch (*p) {
+                case 'n': buf[o++] = '\n'; break;
+                case 't': buf[o++] = '\t'; break;
+                case 'r': buf[o++] = '\r'; break;
+                case 'b': buf[o++] = '\b'; break;
+                case 'f': buf[o++] = '\f'; break;
+                case 'u': {
+                    unsigned cp = hex4(p + 1);
+                    if (cp == 0xFFFFFFFF) break;
+                    p += 4;
+                    if (cp >= 0xD800 && cp <= 0xDBFF && p[1] == '\\' && p[2] == 'u') {
+                        unsigned lo = hex4(p + 3);
+                        if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                            p += 6;
                         }
-                        default: out[o++] = *p; break; /* \\ \" \/ */
-                        }
-                        p++;
-                    } else {
-                        out[o++] = *p++;
                     }
+                    utf8_append_cp(buf, &o, cp);
+                    break;
                 }
-                if (*p == '"' && o)
-                    res = utf8_to_w(out, (int)o);
-                free(out);
+                default: buf[o++] = *p; break; /* \\ \" \/ */
+                }
+                p++;
+            } else {
+                buf[o++] = *p++;
             }
         }
+        if (*p == '"') {
+            *out = utf8_to_w(buf, (int)o);
+            found = TRUE;
+        }
+        free(buf);
+    }
+    return found;
+}
+
+/* Value of "ffmpeg_path" from config.json, or NULL. */
+static wchar_t *config_ffmpeg(void)
+{
+    char *data = read_config();
+    wchar_t *res = NULL;
+    if (data && json_string(data, "ffmpeg_path", &res) && !*res) {
+        free(res);
+        res = NULL;
     }
     free(data);
     return res;
@@ -345,6 +393,18 @@ static wchar_t *exe_dir(void)
     wchar_t *s = wcsrchr(buf, L'\\');
     if (s) *s = 0;
     return buf;
+}
+
+/* TRUE if this executable is named ffmpeg.exe (not ffb.exe). */
+static BOOL called_as_ffmpeg(void)
+{
+    static wchar_t buf[32768];
+    DWORD n = GetModuleFileNameW(NULL, buf, 32768);
+    if (!n || n >= 32768)
+        return FALSE;
+    const wchar_t *name = wcsrchr(buf, L'\\');
+    name = name ? name + 1 : buf;
+    return !_wcsicmp(name, L"ffmpeg.exe");
 }
 
 static HANDLE dup_inheritable(HANDLE h)
@@ -430,15 +490,19 @@ static wchar_t *resolve_ffmpeg(void)
     return init_ffmpeg();
 }
 
-/* Start ffmpeg: path + the caller's arguments as is. If the file is gone
- * (removed/reinstalled between the check and the start), initialize again
- * and try once more. */
-static BOOL spawn_ffmpeg(wchar_t **ffmpeg, const wchar_t *tail,
+/* Start ffmpeg: path + default flags + the caller's arguments as is. If the
+ * file is gone (removed/reinstalled between the check and the start),
+ * initialize again and try once more. */
+static BOOL spawn_ffmpeg(wchar_t **ffmpeg, const wchar_t *flags, const wchar_t *tail,
                          STARTUPINFOW *si, PROCESS_INFORMATION *pi, DWORD *err)
 {
     for (int attempt = 0;; attempt++) {
         wbuf cmd = {0};
         wb_quote_arg(&cmd, *ffmpeg);
+        if (flags && *flags) {
+            wb_putc(&cmd, L' ');
+            wb_puts(&cmd, flags);
+        }
         if (*tail) {
             wb_putc(&cmd, L' ');
             wb_puts(&cmd, tail);
@@ -955,6 +1019,36 @@ int wmain(void)
 
     const wchar_t *tail = cmdline_tail(GetCommandLineW());
 
+    /* settings: read after resolve_ffmpeg (initialization may have written them) */
+    char *cfg = read_config();
+    int mode = json_int(cfg, "mode", 0);
+    wchar_t *flags = NULL;
+    if (!json_string(cfg, "default_flags", &flags))
+        flags = _wcsdup(DEFAULT_FLAGS);
+    free(cfg);
+    if (argc < 2) {
+        /* bare `ffb`: ffmpeg's own usage text is printed at info level */
+        free(flags);
+        flags = NULL;
+    }
+
+    if (mode == MODE_FFB_ONLY && called_as_ffmpeg()) {
+        /* ffmpeg.exe is not replaced: the real ffmpeg, arguments as is */
+        STARTUPINFOW psi;
+        PROCESS_INFORMATION ppi;
+        DWORD pcode = 1, perr = 0;
+        ZeroMemory(&psi, sizeof psi);
+        psi.cb = sizeof psi;
+        SetConsoleCtrlHandler(on_ctrl, TRUE);
+        if (!spawn_ffmpeg(&ffmpeg, NULL, tail, &psi, &ppi, &perr)) {
+            msg(L"ffbridge: could not start %s (error %lu)\n", ffmpeg, perr);
+            return 1;
+        }
+        WaitForSingleObject(ppi.hProcess, INFINITE);
+        GetExitCodeProcess(ppi.hProcess, &pcode);
+        return (int)pcode;
+    }
+
     /* input (-i), input format (-f before -i), -ss before -i, -t, output */
     const wchar_t *input = NULL, *fmt = NULL;
     int in_idx = -1;
@@ -982,7 +1076,7 @@ int wmain(void)
 
     if (!(g_err_console || g_force_bar) || !input || !has_output) {
         /* no bar: ffmpeg gets our stdin/stdout/stderr as is */
-        if (!spawn_ffmpeg(&ffmpeg, tail, &si, &pi, &err)) {
+        if (!spawn_ffmpeg(&ffmpeg, flags, tail, &si, &pi, &err)) {
             msg(L"ffbridge: could not start %s (error %lu)\n", ffmpeg, err);
             return 1;
         }
@@ -1020,7 +1114,7 @@ int wmain(void)
     if (slash2 > slash) slash = slash2;
     S.desc = slash ? slash + 1 : input;
 
-    BOOL ok = spawn_ffmpeg(&ffmpeg, tail, &si, &pi, &err);
+    BOOL ok = spawn_ffmpeg(&ffmpeg, flags, tail, &si, &pi, &err);
     CloseHandle(wr);
     if (hin != GetStdHandle(STD_INPUT_HANDLE)) CloseHandle(hin);
     if (hout != GetStdHandle(STD_OUTPUT_HANDLE)) CloseHandle(hout);

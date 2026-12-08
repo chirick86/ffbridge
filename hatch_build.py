@@ -8,13 +8,13 @@ folder as is. Then calling ffmpeg does not start python at all.
 
 If the native shim cannot be built (not Windows, no MSVC, the
 FFBRIDGE_NO_NATIVE=1 variable), the ffmpeg/ffb commands are installed as regular
-pip launchers of python (ffbridge._cli:ffmpeg_main).
+pip launchers of python (ffbridge._cli:ffmpeg_main / ffb_main).
 
 The "native or python" decision is made in one place (native_exe) and is the
 same for the metadata (which entry points to declare) and for the wheel
 (which files to add), so that pip never gets two commands with the same name.
 
-ver. 26.12.6
+ver. 26.12.8
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ PY_SCRIPTS = {
 }
 PY_SHIMS = {
     "ffmpeg": "ffbridge._cli:ffmpeg_main",
-    "ffb": "ffbridge._cli:ffmpeg_main",
+    "ffb": "ffbridge._cli:ffb_main",
 }
 
 _cached: "Path | None | bool" = False  # False - not decided yet

@@ -10,7 +10,7 @@ After that every call takes the path from the config - PATH is not scanned.
 If the saved file is gone (ffmpeg removed/reinstalled), the search repeats.
 One-off override: the FFBRIDGE_FFMPEG environment variable.
 
-ver. 26.12.6
+ver. 26.12.8
 """
 
 from __future__ import annotations
@@ -62,6 +62,83 @@ def save_config(cfg: dict) -> None:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# -------------------------------------------------------- user settings ---
+# Both keys are also read by the native shim (native/ffbridge_shim.c): keep
+# "default_flags" a JSON string and "mode" a JSON number.
+
+FLAGS_KEY = "default_flags"
+MODE_KEY = "mode"
+
+# Flags put before the user's arguments on every ffbridge call. Arguments given
+# later in the command win, so `ffb -loglevel info ...` overrides the default.
+DEFAULT_FLAGS = "-stats -loglevel error"
+
+MODE_ALL = 0       # ffb and ffmpeg both go through ffbridge (default)
+MODE_FFB_ONLY = 1  # only ffb; the ffmpeg command is a plain passthrough
+MODES = {
+    MODE_ALL: "ffb and ffmpeg go through ffbridge",
+    MODE_FFB_ONLY: "only ffb goes through ffbridge, ffmpeg runs the real ffmpeg as is",
+}
+
+
+def flags_to_str(args: List[str]) -> str:
+    """Argument list -> one string in the platform's command-line syntax."""
+    if os.name == "nt":
+        import subprocess
+        return subprocess.list2cmdline(args)
+    import shlex
+    return shlex.join(args)
+
+
+def flags_from_str(text: str) -> List[str]:
+    if not text.strip():
+        return []
+    if os.name == "nt":
+        from ._core import _split_command
+        return _split_command(text)
+    import shlex
+    return shlex.split(text)
+
+
+def default_flags(cfg: Optional[dict] = None) -> str:
+    cfg = load_config() if cfg is None else cfg
+    value = cfg.get(FLAGS_KEY)
+    return value if isinstance(value, str) else DEFAULT_FLAGS
+
+
+def default_flag_args() -> List[str]:
+    try:
+        return flags_from_str(default_flags())
+    except ValueError:  # broken quoting in a hand-edited config
+        return []
+
+
+def mode(cfg: Optional[dict] = None) -> int:
+    cfg = load_config() if cfg is None else cfg
+    value = cfg.get(MODE_KEY)
+    return value if value in MODES and not isinstance(value, bool) else MODE_ALL
+
+
+def set_setting(key: str, value) -> None:
+    cfg = load_config()
+    cfg[key] = value
+    save_config(cfg)
+
+
+def ensure_settings() -> None:
+    """First initialization: write the default settings so that they are visible in the config."""
+    cfg = load_config()
+    changed = False
+    if not isinstance(cfg.get(FLAGS_KEY), str):
+        cfg[FLAGS_KEY] = DEFAULT_FLAGS
+        changed = True
+    if cfg.get(MODE_KEY) not in MODES or isinstance(cfg.get(MODE_KEY), bool):
+        cfg[MODE_KEY] = MODE_ALL
+        changed = True
+    if changed:
+        save_config(cfg)
 
 
 # --------------------------------------------------------- own wrapper commands ---
