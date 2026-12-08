@@ -18,7 +18,9 @@
  *
  * Settings from config.json (written by `ffbridge -flags` / `ffbridge -mode`):
  *   "default_flags" - string put before the caller's arguments (no key:
- *                     DEFAULT_FLAGS); not added when there are no arguments;
+ *                     DEFAULT_FLAGS); not added when there are no arguments
+ *                     or one of them is in OWN_OUTPUT_OPTIONS (-hide_banner,
+ *                     -loglevel, ...): such a command runs as given;
  *   "mode"          - 0: both ffb.exe and ffmpeg.exe work as ffbridge;
  *                     1: only ffb.exe; ffmpeg.exe starts the real ffmpeg with
  *                     the arguments as is (no flags, no bar).
@@ -26,7 +28,7 @@
  *
  * Build: native\build.cmd (MSVC).
  *
- * ver. 26.12.8
+ * ver. 26.12.8.1
  */
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE
@@ -48,7 +50,7 @@
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 
-#define FFB_VERSION "26.12.8"
+#define FFB_VERSION "26.12.8.1"
 #define DEFAULT_FLAGS L"-stats -loglevel error"
 #define MODE_FFB_ONLY 1
 /* Marker for the python part: _locate._is_ffbridge_launcher recognises the
@@ -987,6 +989,22 @@ static BOOL WINAPI on_ctrl(DWORD type)
     return TRUE;
 }
 
+/* ffmpeg options that control what ffmpeg prints: a command with any of them
+ * gets no default flags. Keep in sync with OWN_OUTPUT_OPTIONS in _locate.py. */
+static const wchar_t *const OWN_OUTPUT_OPTIONS[] = {
+    L"-hide_banner", L"-loglevel", L"-v", L"-stats", L"-nostats", L"-stats_period",
+    L"-progress", L"-report",
+};
+
+static BOOL has_own_output_option(int argc, wchar_t **argv)
+{
+    for (int i = 1; i < argc; i++)
+        for (size_t k = 0; k < sizeof OWN_OUTPUT_OPTIONS / sizeof *OWN_OUTPUT_OPTIONS; k++)
+            if (!wcscmp(argv[i], OWN_OUTPUT_OPTIONS[k]))
+                return TRUE;
+    return FALSE;
+}
+
 /* ------------------------------------------------------------ main --- */
 int wmain(void)
 {
@@ -1026,8 +1044,9 @@ int wmain(void)
     if (!json_string(cfg, "default_flags", &flags))
         flags = _wcsdup(DEFAULT_FLAGS);
     free(cfg);
-    if (argc < 2) {
-        /* bare `ffb`: ffmpeg's own usage text is printed at info level */
+    if (argc < 2 || has_own_output_option(argc, argv)) {
+        /* bare `ffb` (ffmpeg's own usage text is printed at info level) or the
+         * caller sets up ffmpeg's output itself: the command runs as given */
         free(flags);
         flags = NULL;
     }

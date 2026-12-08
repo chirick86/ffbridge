@@ -14,7 +14,7 @@ The "native or python" decision is made in one place (native_exe) and is the
 same for the metadata (which entry points to declare) and for the wheel
 (which files to add), so that pip never gets two commands with the same name.
 
-ver. 26.12.8
+ver. 26.12.8.1
 """
 
 from __future__ import annotations

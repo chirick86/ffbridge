@@ -7,7 +7,7 @@ Lets you call ffmpeg from python exactly as from the console:
 
     ffmpeg(f'-i {input_file} -c:v h264_nvenc -c:a aac -b:v 5M {output_file}')
 
-ver. 26.12.8
+ver. 26.12.8.1
 """
 
 from __future__ import annotations
@@ -491,7 +491,9 @@ def ffmpeg(
         is being called.
     :param default_flags: put the default flags from the settings (initially
         "-stats -loglevel error", see `ffbridge -flags`) before the arguments.
-        Arguments given in the command override them (e.g. -loglevel info).
+        They are not added when the command has its own output options
+        (-hide_banner, -loglevel, -v, -stats, ...; see
+        _locate.OWN_OUTPUT_OPTIONS): such a command runs exactly as given.
     :raises FFmpegError: if ffmpeg exited with a non-zero code.
     :raises FFmpegNotFoundError: if ffmpeg was not found and could not be downloaded.
     """
@@ -520,7 +522,7 @@ def ffmpeg(
 
     # Input/output are looked up in the user's arguments only: the default
     # flags end with a value ("error") that would look like an output file.
-    flags = _locate.default_flag_args() if default_flags and args else []
+    flags = _locate.default_flag_args() if default_flags and _locate.uses_default_flags(args) else []
 
     if inprint:
         print(_format_command(["ffmpeg", *flags, *args]))

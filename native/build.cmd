@@ -1,6 +1,6 @@
 @echo off
 rem Build ffbridge native shim (MSVC x64). Output: native\build\ffmpeg.exe
-rem ver. 26.12.8
+rem ver. 26.12.8.1
 setlocal
 set "HERE=%~dp0"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"

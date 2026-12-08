@@ -7,7 +7,8 @@ ffbridge console commands.
                                 its path to the config, go first in PATH; then
                                 print the current settings.
   ffbridge -flags <flags...>  - default flags put before the arguments of every call
-                                (initially: -stats -loglevel error)
+                                (initially: -stats -loglevel error); not added when
+                                the call has -hide_banner, -loglevel, -v, -stats, ...
   ffbridge -mode <0|1>        - 0: ffb and ffmpeg go through ffbridge (default),
                                 1: only ffb, ffmpeg runs the real ffmpeg as is
 
@@ -16,7 +17,7 @@ ffmpeg as is (`ffb -flags ...` runs `ffmpeg -stats -loglevel error -flags ...`).
 Everything else happens automatically on the first call of ffmpeg/ffb/ffmpeg()
 and repeats by itself if the saved ffmpeg disappears.
 
-ver. 26.12.8
+ver. 26.12.8.1
 """
 
 from __future__ import annotations
@@ -70,7 +71,7 @@ def _wrapper_main(as_ffmpeg: bool) -> int:
         # Output is captured by another program (yt-dlp, a script, a pipe): no
         # rich, otherwise behave like ffmpeg (with the default flags).
         if not sys.stderr.isatty():
-            flags = _locate.default_flag_args() if args else []
+            flags = _locate.default_flag_args() if _locate.uses_default_flags(args) else []
             return _run_plain([*flags, *args])
 
         ffmpeg(args)

@@ -86,8 +86,12 @@ ffb -i input.mp4 output.mkv
 ```
 
 runs `ffmpeg -stats -loglevel error -i input.mp4 output.mkv`: only errors and
-the progress. Flags given in the command win (they come later), e.g.
-`ffb -loglevel info -i ...`. A call without arguments gets no flags.
+the progress. A command that sets up ffmpeg's output itself gets no default
+flags and runs exactly as given: when it has any of `-hide_banner`,
+`-loglevel`, `-v`, `-stats`, `-nostats`, `-stats_period`, `-progress`,
+`-report`. So `ffmpeg -hide_banner -i in.mp4 -vf cropdetect -f null -` prints
+the cropdetect lines as plain ffmpeg does. A call without arguments gets no
+flags either.
 
 The settings are changed only with the `ffbridge` command:
 

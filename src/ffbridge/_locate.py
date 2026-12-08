@@ -10,7 +10,7 @@ After that every call takes the path from the config - PATH is not scanned.
 If the saved file is gone (ffmpeg removed/reinstalled), the search repeats.
 One-off override: the FFBRIDGE_FFMPEG environment variable.
 
-ver. 26.12.8
+ver. 26.12.8.1
 """
 
 from __future__ import annotations
@@ -71,8 +71,8 @@ def save_config(cfg: dict) -> None:
 FLAGS_KEY = "default_flags"
 MODE_KEY = "mode"
 
-# Flags put before the user's arguments on every ffbridge call. Arguments given
-# later in the command win, so `ffb -loglevel info ...` overrides the default.
+# Flags put before the user's arguments, unless the command sets up ffmpeg's
+# output itself (see uses_default_flags).
 DEFAULT_FLAGS = "-stats -loglevel error"
 
 MODE_ALL = 0       # ffb and ffmpeg both go through ffbridge (default)
@@ -106,6 +106,22 @@ def default_flags(cfg: Optional[dict] = None) -> str:
     cfg = load_config() if cfg is None else cfg
     value = cfg.get(FLAGS_KEY)
     return value if isinstance(value, str) else DEFAULT_FLAGS
+
+
+# ffmpeg options that control what ffmpeg prints. A command with any of them
+# sets up its own output (e.g. -hide_banner for cropdetect, which needs info
+# level): the default flags are not added and the command runs as given.
+# Keep in sync with OWN_OUTPUT_OPTIONS in native/ffbridge_shim.c.
+OWN_OUTPUT_OPTIONS = frozenset({
+    "-hide_banner", "-loglevel", "-v", "-stats", "-nostats", "-stats_period",
+    "-progress", "-report",
+})
+
+
+def uses_default_flags(args: List[str]) -> bool:
+    """True when the default flags go before these arguments: there are
+    arguments and none of them is in OWN_OUTPUT_OPTIONS."""
+    return bool(args) and not any(a in OWN_OUTPUT_OPTIONS for a in args)
 
 
 def default_flag_args() -> List[str]:

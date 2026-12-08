@@ -11,7 +11,7 @@ console without import (via ffbridge_autoload.pth), and the terminal gets the
 (shows which ffmpeg is used; setup is automatic).
 """
 
-__version__ = "26.12.8"
+__version__ = "26.12.8.1"
 
 from ._core import FFmpegError, FFmpegNotFoundError, FFmpegResult, ffmpeg
 
