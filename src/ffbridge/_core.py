@@ -7,7 +7,7 @@ Lets you call ffmpeg from python exactly as from the console:
 
     ffmpeg(f'-i {input_file} -c:v h264_nvenc -c:a aac -b:v 5M {output_file}')
 
-ver. 26.12.8.1
+ver. 26.12.9
 """
 
 from __future__ import annotations
@@ -23,14 +23,14 @@ import time
 from pathlib import Path
 from typing import List, Optional, Sequence, Union
 
-# rich is NOT imported here: only "lazy" (long) tasks need it, and it is
-# loaded at the moment the bar is shown - see _BAR_DELAY.
+# The bar (_bar) is NOT imported here: only "lazy" (long) tasks need it, and
+# it is loaded at the moment the bar is shown - see _BAR_DELAY.
 
 from . import _locate
 
 # Deferred bar: for the first _BAR_DELAY seconds ffmpeg output goes to the
 # console as is (its own status line). If the task is still running, it is
-# "lazy": only then ffprobe (duration), the rich import and the bar start.
+# "lazy": only then ffprobe (duration) and the bar start.
 # Short tasks (pictures, covers, -version) pay for none of this.
 _BAR_DELAY = 1.0  # seconds
 
@@ -471,9 +471,9 @@ def ffmpeg(
     The progress bar is shown only when the command has both an input (-i) and
     an output file - i.e. real encoding is going on - and only if the task
     runs longer than _BAR_DELAY (1 s). Short tasks print ffmpeg's own status
-    line and start neither ffprobe nor rich. For informational commands
+    line and start neither ffprobe nor the bar. For informational commands
     without output (-encoders, -decoders, -filters, -h, ...) ffmpeg output just
-    goes to the console as is, without rich and without capturing.
+    goes to the console as is, without the bar and without capturing.
 
     :param command: string of ffmpeg arguments (without the word "ffmpeg" at the start)
         or a ready list of arguments (that is how the console command passes them).
@@ -483,8 +483,10 @@ def ffmpeg(
         A plain string literal is also taken "raw" from the source (like r''),
         if it contains no '\\\\' - see _recover_raw_literal.
     :param show_progress: show execution progress (duration via ffprobe).
-    :param rich: True - rich progress bar; False - ffmpeg's usual status,
-        as in the console (frame=/size=... time=... speed=...), without rich.
+    :param rich: True - colour progress bar (the same as the native wrapper's,
+        rich-style); False - ffmpeg's usual status, as in the console
+        (frame=/size=... time=... speed=...), without the bar. The name is
+        kept for compatibility: the rich package is not used.
     :param inprint: if True, print the full ffmpeg command to the console
         before running it (as it would be typed in a console), followed by an
         empty line. Handy for debugging and for seeing in scripts what exactly
@@ -566,9 +568,8 @@ def ffmpeg(
 
     # While there is no bar (progress is None), ffmpeg output goes to the console as is.
     progress = None
-    task = None
     total_duration: Optional[float] = None
-    bar_active = False      # the bar is on screen now (rich Live is running)
+    bar_active = False      # the bar is on screen now (its refresh thread is running)
     status_on_screen = False  # the last thing printed is a status line without \n
 
     def _write(text: str) -> None:
@@ -583,15 +584,9 @@ def ffmpeg(
         return 0.0 if sign else int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
     def _start_bar() -> None:
-        """The task turned out to be long: ffprobe, rich and the bar start only now."""
-        nonlocal progress, task, total_duration, bar_active, status_on_screen
-        from rich.progress import (
-            BarColumn,
-            Progress,
-            TextColumn,
-            TimeElapsedColumn,
-            TimeRemainingColumn,
-        )
+        """The task turned out to be long: ffprobe and the bar start only now."""
+        nonlocal progress, total_duration, bar_active, status_on_screen
+        from ._bar import ProgressBar
 
         total_duration = _get_duration(exe, input_file)
         if not total_duration:
@@ -609,18 +604,10 @@ def ffmpeg(
             _write("\r" + " " * max(width - 1, 0) + "\r")
             status_on_screen = False
 
-        progress = Progress(
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            "[progress.percentage]{task.percentage:>3.0f}%",
-            TimeElapsedColumn(),
-            TimeRemainingColumn(),
-        )
-        task = progress.add_task(description, total=total_duration)
         # "elapsed" counts from the ffmpeg start, not from when the bar appeared
-        for t in progress.tasks:
-            if t.id == task and t.start_time is not None:
-                t.start_time -= time.monotonic() - started
+        progress = ProgressBar(
+            description, total=total_duration, elapsed_offset=time.monotonic() - started
+        )
         progress.start()
         bar_active = True
 
@@ -649,7 +636,7 @@ def ffmpeg(
                 bar_active = True
             current = _time_of(line)
             if current is not None and total_duration:
-                progress.update(task, completed=min(current, total_duration))
+                progress.update(completed=min(current, total_duration))
             return
 
         if not total_duration:
@@ -657,7 +644,7 @@ def ffmpeg(
             if dur:
                 h, m, sec = dur.groups()
                 total_duration = int(h) * 3600 + int(m) * 60 + float(sec)
-                progress.update(task, total=total_duration)
+                progress.update(total=total_duration)
         # non-status output (errors, prompts) is printed as is,
         # with the bar paused so that it does not overwrite the text
         if bar_active:
@@ -732,12 +719,12 @@ def ffmpeg(
         completed_normally = True
     finally:
         # On Ctrl+C (KeyboardInterrupt) the exception interrupts reading right
-        # here - without this block the progress bar stays "alive" (rich
-        # Progress has its own background auto-refresh thread) and keeps
+        # here - without this block the progress bar stays "alive" (it
+        # has its own background refresh thread) and keeps
         # redrawing over the terminal even after ffmpeg has already
         # exited.
         if completed_normally and bar_active and total_duration:
-            progress.update(task, completed=total_duration)
+            progress.update(completed=total_duration)
         if bar_active:
             progress.stop()
             bar_active = False

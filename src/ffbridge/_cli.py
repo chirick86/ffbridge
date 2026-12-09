@@ -39,7 +39,7 @@ def _ensure_utf8_console() -> None:
 
 
 def _run_plain(args: List[str]) -> int:
-    """Real ffmpeg with our stdin/stdout/stderr, no rich (pipes, mode 1)."""
+    """Real ffmpeg with our stdin/stdout/stderr, no bar (pipes, mode 1)."""
     from ._core import require_ffmpeg
 
     env = dict(os.environ, **{_locate.ACTIVE_ENV: "1"})
@@ -69,7 +69,7 @@ def _wrapper_main(as_ffmpeg: bool) -> int:
         if as_ffmpeg and _locate.mode() == _locate.MODE_FFB_ONLY:
             return _run_plain(args)
         # Output is captured by another program (yt-dlp, a script, a pipe): no
-        # rich, otherwise behave like ffmpeg (with the default flags).
+        # bar, otherwise behave like ffmpeg (with the default flags).
         if not sys.stderr.isatty():
             flags = _locate.default_flag_args() if _locate.uses_default_flags(args) else []
             return _run_plain([*flags, *args])

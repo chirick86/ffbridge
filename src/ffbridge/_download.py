@@ -7,7 +7,7 @@ the checksum is verified against the published checksums.sha256.
 The gpl build includes libx264/libx265, NVENC/QSV/AMF, etc.
 Downloaded automatically when ffmpeg is not in PATH (_core.require_ffmpeg).
 
-ver. 26.12.6
+ver. 26.12.9
 """
 
 from __future__ import annotations
@@ -88,30 +88,21 @@ def pick_asset(checksums: str, tag: str) -> Tuple[str, str]:
 
 
 def _download(url: str, dest: Path) -> str:
-    """Downloads with a rich progress bar, returns sha256."""
-    from rich.console import Console
-    from rich.progress import (
-        BarColumn, DownloadColumn, Progress, TextColumn,
-        TimeRemainingColumn, TransferSpeedColumn,
-    )
+    """Downloads with a progress bar, returns sha256."""
+    from ._bar import ProgressBar
 
     sha = hashlib.sha256()
     req = urllib.request.Request(url, headers={"User-Agent": "ffbridge"})
     with urllib.request.urlopen(req, timeout=60) as resp, open(dest, "wb") as out:
         total = int(resp.headers.get("Content-Length") or 0) or None
-        with Progress(
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(), DownloadColumn(), TransferSpeedColumn(), TimeRemainingColumn(),
-            console=Console(stderr=True),
-        ) as progress:
-            task = progress.add_task(dest.name, total=total)
+        with ProgressBar(dest.name, total=total, kind="bytes") as progress:
             while True:
                 chunk = resp.read(1 << 20)
                 if not chunk:
                     break
                 out.write(chunk)
                 sha.update(chunk)
-                progress.update(task, advance=len(chunk))
+                progress.update(advance=len(chunk))
     return sha.hexdigest()
 
 

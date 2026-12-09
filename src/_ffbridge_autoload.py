@@ -13,7 +13,7 @@ Nothing from the line is executed as python code. Other errors are printed
 as usual.
 
 Runs from ffbridge_autoload.pth at interpreter startup, therefore:
-  - ffbridge itself (and the heavy rich) is NOT imported until the first call;
+  - ffbridge itself is NOT imported until the first call;
   - all errors are swallowed - a broken install must not break python;
   - disabled by the FFBRIDGE_NO_BUILTIN=1 environment variable.
 """

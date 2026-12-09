@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "ffbridge"
 dynamic = ["version", "scripts"]
-description = "A simple bridge between ffmpeg and Python: call ffmpeg from Python exactly as from the console, with a rich progress bar."
+description = "A simple bridge between ffmpeg and Python: call ffmpeg from Python exactly as from the console, with a colour progress bar (no dependencies)."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.9"
 authors = [
     { name = "chirick" }
 ]
-keywords = ["ffmpeg", "ffprobe", "progress", "progress-bar", "rich", "cli", "video", "audio"]
+keywords = ["ffmpeg", "ffprobe", "progress", "progress-bar", "cli", "video", "audio"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -28,9 +28,7 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio :: Conversion",
     "Topic :: Multimedia :: Video :: Conversion",
 ]
-dependencies = [
-    "rich"
-]
+dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/chirick86/ffbridge"

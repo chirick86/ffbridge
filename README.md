@@ -1,8 +1,8 @@
 # ffbridge
 
 A simple bridge between ffmpeg and Python: call ffmpeg from Python exactly as
-you would from the console, with a [rich](https://github.com/Textualize/rich)-style
-progress bar and time remaining.
+you would from the console, with a colour [rich](https://github.com/Textualize/rich)-style
+progress bar and time remaining. No dependencies: the bar is ffbridge's own.
 
 ```
 pip install ffbridge
@@ -29,7 +29,7 @@ scripts, use the function:
 ```
 
 The string is everything that follows the word `ffmpeg` in a console. While
-encoding, a rich progress bar with the remaining time is shown; informational
+encoding, a colour progress bar with the remaining time is shown; informational
 commands (`-encoders`, `-h`, …) print their output as is.
 
 ### Windows paths
@@ -58,7 +58,7 @@ In scripts it works the same, or explicitly:
 `from ffbridge import ffmpeg, FFmpegError`.
 
 Parameters: `show_progress=True`, `rich=True` (False: ffmpeg's usual status
-line), `inprint=False` (True: print the command before running it),
+line instead of the bar), `inprint=False` (True: print the command before running it),
 `default_flags=True` (False: do not add the default flags, see below). On
 failure `FFmpegError` is raised with the last lines of ffmpeg output.
 
@@ -149,13 +149,15 @@ Wheels from PyPI already contain the compiled wrapper. When installing from
 source (`pip install .`, `pip install -e .`) it is compiled with MSVC
 (Visual Studio / Build Tools with the C++ workload). If it cannot be built
 (another OS, no MSVC, `FFBRIDGE_NO_NATIVE=1`), `ffmpeg`/`ffb` are installed as
-Python commands with a rich progress bar.
+Python commands with the same progress bar.
 
 After changing `native/ffbridge_shim.c`, reinstall the package
 (`pip install -e .`): editable mode is "live" only for Python code.
 
-`ffmpeg()` from Python draws its bar with rich; it does not start ffprobe or
-rich either while a task is shorter than a second.
+`ffmpeg()` from Python and the Python commands draw the same bar
+(`src/ffbridge/_bar.py`, a port of the wrapper's one, no third-party
+packages); they do not start ffprobe or the bar while a task is shorter than
+a second.
 
 ## Uninstalling
 
