@@ -4,6 +4,12 @@ A simple bridge between ffmpeg and Python: call ffmpeg from Python exactly as
 you would from the console, with a colour [rich](https://github.com/Textualize/rich)-style
 progress bar and time remaining. No dependencies: the bar is ffbridge's own.
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://github.com/chirick86/ffbridge/blob/main/LICENSE)
+[![Patreon](https://img.shields.io/badge/Support-Patreon-orange?style=flat-square)](https://patreon.com/chirick)
+[![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-red?style=flat-square)](https://ko-fi.com/chirick)
+[![YouTube](https://img.shields.io/badge/YouTube-Channel-red?style=flat-square)](https://www.youtube.com/chirick86)
+[![Twitch](https://img.shields.io/badge/Twitch-Channel-9146FF?style=flat-square)](https://www.twitch.tv/chirick86)
+
 ```
 pip install ffbridge
 ```
